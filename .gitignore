@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build output & release archives
+dist/
+releases/
+*.zip
+
+# Caches, coverage & logs
+.vite/
+coverage/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+
+# Local environment files & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Editor & OS artifacts
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
