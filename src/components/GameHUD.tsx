@@ -20,6 +20,7 @@ interface GameHUDProps {
   status: GameStatus;
   signalTraceMode?: boolean;
   dailyMeta?: { challengeNumber: number; attemptMode: DailyAttemptMode } | null;
+  arcadeMeta?: { pill: string; badge: string; badgeVariant: 'cyan' | 'green' | 'amber'; disableRestart?: boolean } | null;
   onToggleSignalTrace?: () => void;
   onHint: () => void;
   onPause: () => void;
@@ -42,12 +43,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   status,
   signalTraceMode = false,
   dailyMeta = null,
+  arcadeMeta = null,
   onToggleSignalTrace,
   onHint,
   onPause,
   onRestart,
 }) => {
   const isOfficialDaily = dailyMeta?.attemptMode === 'official';
+  const disableRestart = isOfficialDaily || Boolean(arcadeMeta?.disableRestart);
   const timeState =
     remainingSeconds <= 10
       ? 'hud-metric--danger'
@@ -70,11 +73,26 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       <div className="hud__top-row">
         <div className="hud__level-info">
           <span className="hud__level-pill">
-            {dailyMeta
-              ? `DAILY #${dailyMeta.challengeNumber}`
-              : `LVL ${String(level.id).padStart(2, '0')} / ${LEVELS.length}`}
+            {arcadeMeta
+              ? arcadeMeta.pill
+              : dailyMeta
+                ? `DAILY #${dailyMeta.challengeNumber}`
+                : `LVL ${String(level.id).padStart(2, '0')} / ${LEVELS.length}`}
           </span>
-          {dailyMeta && (
+          {arcadeMeta && (
+            <span
+              className={`hud__mode-badge ${
+                arcadeMeta.badgeVariant === 'green'
+                  ? 'hud__mode-badge--official'
+                  : arcadeMeta.badgeVariant === 'amber'
+                    ? 'hud__mode-badge--practice'
+                    : 'hud__mode-badge--cyan'
+              }`}
+            >
+              {arcadeMeta.badge}
+            </span>
+          )}
+          {!arcadeMeta && dailyMeta && (
             <span
               className={`hud__mode-badge ${
                 isOfficialDaily ? 'hud__mode-badge--official' : 'hud__mode-badge--practice'
@@ -116,11 +134,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             type="button"
             className="hud-icon-btn"
             onClick={onRestart}
-            disabled={isOfficialDaily && isPlaying}
+            disabled={disableRestart && isPlaying}
             title={
               isOfficialDaily
                 ? 'One official attempt per day — Practice unlocks afterwards'
-                : 'Restart level (R)'
+                : arcadeMeta?.disableRestart
+                  ? 'Pause to end your Endless run cleanly'
+                  : 'Restart (R)'
             }
           >
             <RotateCcw size={15} />

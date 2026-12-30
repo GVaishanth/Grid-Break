@@ -1,14 +1,19 @@
 import React from 'react';
 import {
+  Award,
+  BarChart3,
   BookOpen,
   Calendar,
+  Download,
   FastForward,
   Film,
   Grid3X3,
+  Infinity as InfinityIcon,
   Music,
   Play,
   Settings as SettingsIcon,
   Star,
+  Timer,
   Volume2,
   VolumeX,
   Wrench,
@@ -30,12 +35,24 @@ interface MainMenuProps {
   msUntilNextDaily: number;
   customPuzzleCount: number;
   replayCount: number;
+  endlessHighestLevel: number;
+  endlessBestScore: number;
+  timeAttackMedals: number;
+  timeAttackTotalSets: number;
+  achievementsUnlocked: number;
+  achievementsTotal: number;
+  canInstallApp?: boolean;
   settings: SettingsState;
   onPlay: () => void;
   onContinue: () => void;
   onDailyChallenge: () => void;
+  onEndlessMode: () => void;
+  onTimeAttack: () => void;
   onCircuitForge: () => void;
   onReplays: () => void;
+  onAchievements: () => void;
+  onStatistics: () => void;
+  onInstallApp?: () => void;
   onLevelSelect: () => void;
   onHowToPlay: () => void;
   onSettings: () => void;
@@ -56,12 +73,24 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   msUntilNextDaily,
   customPuzzleCount,
   replayCount,
+  endlessHighestLevel,
+  endlessBestScore,
+  timeAttackMedals,
+  timeAttackTotalSets,
+  achievementsUnlocked,
+  achievementsTotal,
+  canInstallApp = false,
   settings,
   onPlay,
   onContinue,
   onDailyChallenge,
+  onEndlessMode,
+  onTimeAttack,
   onCircuitForge,
   onReplays,
+  onAchievements,
+  onStatistics,
+  onInstallApp,
   onLevelSelect,
   onHowToPlay,
   onSettings,
@@ -87,7 +116,44 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </span>
         </div>
 
-        <div className="home-topbar__tools" role="toolbar" aria-label="Audio and Settings">
+        <div className="home-topbar__tools" role="toolbar" aria-label="Profile, Audio and Settings">
+          {canInstallApp && onInstallApp && (
+            <button
+              type="button"
+              className="util-btn util-btn--green"
+              onClick={onInstallApp}
+              aria-label="Install GRIDBREAK App"
+              title="Install GRIDBREAK as standalone app"
+            >
+              <Download size={15} />
+              <span>INSTALL</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="util-btn"
+            onClick={onAchievements}
+            aria-label="Open Achievements"
+            title="Achievements"
+          >
+            <Award size={15} />
+            <span>
+              ACHIEVEMENTS ({achievementsUnlocked}/{achievementsTotal})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="util-btn"
+            onClick={onStatistics}
+            aria-label="Open Statistics"
+            title="Statistics"
+          >
+            <BarChart3 size={15} />
+            <span>STATS</span>
+          </button>
+
           <button
             type="button"
             className={`util-btn ${settings.soundEnabled ? 'util-btn--cyan' : ''}`}
@@ -194,6 +260,43 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 {completedLevels}/{LEVELS.length}
               </span>
             </button>
+
+            {/* Separate Endless & Time Attack Mode Cards */}
+            <div className="mode-cards-grid" aria-label="Arcade Modes">
+              <button
+                type="button"
+                className="mode-card mode-card--endless"
+                onClick={onEndlessMode}
+              >
+                <div className="mode-card__top">
+                  <InfinityIcon size={17} color="var(--neon-cyan)" />
+                  <span className="mode-card__tag">
+                    {endlessHighestLevel > 0 ? `BEST LVL ${endlessHighestLevel}` : 'SEEDED'}
+                  </span>
+                </div>
+                <div className="mode-card__title">ENDLESS MODE</div>
+                <div className="mode-card__sub">
+                  {endlessBestScore > 0
+                    ? `Best: ${endlessBestScore.toLocaleString()} pts`
+                    : 'Unlimited scaling runs'}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="mode-card mode-card--timeattack"
+                onClick={onTimeAttack}
+              >
+                <div className="mode-card__top">
+                  <Timer size={17} color="var(--neon-green)" />
+                  <span className="mode-card__tag">
+                    {timeAttackMedals}/{timeAttackTotalSets} MEDALS
+                  </span>
+                </div>
+                <div className="mode-card__title">TIME ATTACK</div>
+                <div className="mode-card__sub">Fixed timed gauntlets</div>
+              </button>
+            </div>
 
             <button
               type="button"

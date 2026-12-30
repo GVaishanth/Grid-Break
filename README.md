@@ -24,7 +24,7 @@ A browser-based futuristic cyberpunk circuit puzzle game built with React, TypeS
 - **Bundler & Dev Server:** Vite 6
 - **Icons:** `lucide-react`
 - **Audio & Persistence:** Browser Web Audio API & `localStorage`
-- **Testing:** Vitest 3 (10 test suites, 159 automated tests)
+- **Testing:** Vitest 3 (17 test suites, 242 automated tests)
 
 No backend or external API keys are required.
 
@@ -45,7 +45,7 @@ npm ci
 # 2. Start local development server (http://localhost:5173)
 npm run dev
 
-# 3. Run the full automated test suite (159 tests)
+# 3. Run the full automated test suite (242 tests)
 npm test
 
 # 4. Run strict TypeScript type-checking

@@ -224,8 +224,11 @@ a:focus-visible {
   padding: 24px 20px;
 }
 
+/* Fill mode "backwards": the end state (translateY(0), opacity 1) equals the resting style, so the
+   wrapper is released at the end of the animation. A forwards-filled transform on an ancestor would
+   become the containing block for position: fixed descendants and confine full-screen overlays. */
 .screen-transition {
-  animation: screenEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: screenEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes screenEnter {
@@ -1691,6 +1694,237 @@ a:focus-visible {
   background: rgba(255, 176, 32, 0.12);
 }
 
+.hud__mode-badge--cyan {
+  color: var(--neon-cyan);
+  background: rgba(0, 229, 255, 0.12);
+}
+
+/* ==================== MAIN MENU MODE CARDS & PHASE 10 ARCADE ==================== */
+.mode-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.mode-card {
+  padding: 13px 14px;
+  border-radius: 5px;
+  background: rgba(8, 15, 29, 0.74);
+  border: 1px solid var(--border-hairline);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  transition: transform 0.15s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mode-card--endless {
+  border-top: 2px solid rgba(0, 229, 255, 0.55);
+}
+
+.mode-card--endless:hover {
+  border-color: var(--neon-cyan);
+  background: rgba(0, 229, 255, 0.1);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.18);
+  transform: translateY(-2px);
+}
+
+.mode-card--timeattack {
+  border-top: 2px solid rgba(57, 255, 136, 0.55);
+}
+
+.mode-card--timeattack:hover {
+  border-color: var(--neon-green);
+  background: rgba(57, 255, 136, 0.1);
+  box-shadow: 0 0 18px rgba(57, 255, 136, 0.18);
+  transform: translateY(-2px);
+}
+
+.mode-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mode-card__tag {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.mode-card__title {
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  color: var(--text-primary);
+  margin-top: 3px;
+}
+
+.mode-card__sub {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* Endless Progression Ladder */
+.endless-ladder {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.endless-ladder__row {
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--border-hairline);
+  display: grid;
+  grid-template-columns: 78px 104px 1fr;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.endless-ladder__range {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--neon-cyan);
+}
+
+.endless-ladder__row strong {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+}
+
+/* Time Attack Cards */
+.ta-sets-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ta-card {
+  padding: 18px 16px;
+  border-radius: 6px;
+  background: rgba(8, 15, 29, 0.74);
+  border: 1px solid var(--border-hairline);
+  border-top: 2px solid rgba(0, 229, 255, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ta-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ta-card__title {
+  margin: 3px 0 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+}
+
+.ta-medal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+}
+
+.ta-card__desc {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+.ta-thresholds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+
+.ta-thresholds strong {
+  color: var(--neon-cyan);
+}
+
+.ta-best-strip {
+  margin-top: auto;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.ta-best-strip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ta-best-strip span {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.ta-best-strip strong {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+}
+
+.arcade-pb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: rgba(57, 255, 136, 0.12);
+  border: 1px solid rgba(57, 255, 136, 0.45);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--neon-green);
+}
+
+.ta-medal-showcase {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 18px;
+  border-radius: 6px;
+  border: 1.5px solid currentColor;
+  background: rgba(7, 11, 20, 0.8);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
 /* ==================== CIRCUIT FORGE (PHASE 08) ==================== */
 .subscreen-shell--forge {
   max-width: 1120px;
@@ -2312,6 +2546,262 @@ a:focus-visible {
   display: flex;
   align-items: center;
   gap: 5px;
+}
+
+/* ==================== SCREEN LOAD FALLBACK (PHASE 12.1) ==================== */
+.screen-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 60vh;
+  padding: 24px;
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--neon-cyan);
+}
+
+/* ==================== PWA OFFLINE & UPDATE NOTIFICATIONS (PHASE 12) ==================== */
+.pwa-offline-pill {
+  position: fixed;
+  bottom: 14px;
+  left: 14px;
+  z-index: 75;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(16, 22, 36, 0.92);
+  border: 1px solid rgba(255, 176, 32, 0.5);
+  color: var(--neon-amber);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+.pwa-update-banner {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 80;
+  max-width: min(92vw, 410px);
+  padding: 13px 16px;
+  border-radius: 6px;
+  background: rgba(8, 16, 31, 0.96);
+  border: 1px solid rgba(0, 229, 255, 0.5);
+  border-left: 3px solid var(--neon-cyan);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.68);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pwa-update-banner__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pwa-update-banner__text strong {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+  color: var(--neon-cyan);
+}
+
+.pwa-update-banner__text span {
+  font-size: 0.86rem;
+  line-height: 1.38;
+  color: var(--text-secondary);
+}
+
+.pwa-update-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* ==================== ACHIEVEMENTS & STATISTICS (PHASE 11) ==================== */
+.achievement-toast {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 80;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: rgba(8, 17, 32, 0.94);
+  border: 1px solid rgba(57, 255, 136, 0.55);
+  border-left: 3px solid var(--neon-green);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6), 0 0 18px rgba(57, 255, 136, 0.22);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  pointer-events: none;
+  animation: screenEnter 0.24s ease-out both;
+}
+
+.achievement-toast > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.achievement-toast__label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  color: var(--neon-green);
+}
+
+.achievement-toast__title {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+}
+
+.ach-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.ach-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.ach-card {
+  padding: 15px 16px;
+  border-radius: 6px;
+  background: rgba(9, 16, 30, 0.76);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ach-card--unlocked {
+  border-color: rgba(57, 255, 136, 0.42);
+  border-top: 2px solid var(--neon-green);
+  background: rgba(9, 24, 24, 0.74);
+}
+
+.ach-card--locked {
+  opacity: 0.82;
+}
+
+.ach-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ach-cat-tag {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.ach-cat-tag--campaign {
+  color: var(--neon-cyan);
+}
+
+.ach-cat-tag--mechanics {
+  color: #b967ff;
+}
+
+.ach-cat-tag--performance {
+  color: var(--neon-green);
+}
+
+.ach-cat-tag--exploration {
+  color: var(--neon-amber);
+}
+
+.ach-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.ach-status--ok {
+  color: var(--neon-green);
+}
+
+.ach-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ach-card__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+}
+
+.ach-card__desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.ach-card__footer {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ach-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+
+.ach-progress-meta strong {
+  color: var(--text-primary);
+}
+
+.ach-card__timestamp {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--neon-green);
+  opacity: 0.85;
+}
+
+.stats-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+}
+
+.stats-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 /* ==================== GAMEPLAY LAYOUT & HUD (Preserved) ==================== */
@@ -3056,7 +3546,10 @@ a:focus-visible {
   .daily-layout,
   .forge-editor-layout,
   .forge-library-grid,
-  .replay-layout {
+  .replay-layout,
+  .ta-sets-grid,
+  .ach-grid,
+  .stats-columns {
     grid-template-columns: 1fr;
   }
 }
@@ -3142,6 +3635,18 @@ a:focus-visible {
 
   .replay-signal-strip {
     grid-template-columns: repeat(3, 1fr);
+  }
+
+  .mode-cards-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .endless-ladder__row {
+    grid-template-columns: 74px 1fr;
+  }
+
+  .endless-ladder__row span:last-child {
+    grid-column: 1 / -1;
   }
 
   .hud {

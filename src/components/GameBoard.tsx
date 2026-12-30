@@ -57,6 +57,7 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(
                   energized={energized}
                   energizedDepth={depth}
                   isWinningPath={isWinningPath}
+                  isAndActive={evaluation.andActiveRoutes.has(key)}
                   isHinted={isHinted}
                   disabled={boardDisabled}
                   signalState={evaluation.tileSignals.get(key) ?? 'off'}

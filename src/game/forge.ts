@@ -87,17 +87,49 @@ export function cloneGrid(grid: TileBlueprint[][]): TileBlueprint[][] {
   );
 }
 
-export function gridToTileStates(grid: TileBlueprint[][]): TileState[][] {
+function samePropertyBag(
+  a: TileState['properties'] | undefined,
+  b: TileBlueprint['properties'] | undefined
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = Object.keys(a) as Array<keyof NonNullable<TileState['properties']>>;
+  if (keys.length !== Object.keys(b).length) return false;
+  for (const k of keys) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+/**
+ * Converts a blueprint grid to tile states. With `previous`, a cell whose content is unchanged keeps the
+ * previous state object, so an edit re-creates only the changed cells and the editor re-renders only those.
+ * Reuse requires identical visualRotation too, because a previous state may carry a visual spin.
+ */
+export function gridToTileStates(grid: TileBlueprint[][], previous?: TileState[][]): TileState[][] {
   return grid.map((row, r) =>
-    row.map((cell, c) => ({
-      row: r,
-      col: c,
-      type: cell.type,
-      rotation: normalizeRotation(cell.rotation),
-      visualRotation: normalizeRotation(cell.rotation),
-      isOn: cell.type === 'switch' ? Boolean(cell.isOn) : undefined,
-      properties: cell.properties ? { ...cell.properties } : undefined,
-    }))
+    row.map((cell, c) => {
+      const rotation = normalizeRotation(cell.rotation);
+      const isOn = cell.type === 'switch' ? Boolean(cell.isOn) : undefined;
+      const prev = previous?.[r]?.[c];
+      if (
+        prev &&
+        prev.type === cell.type &&
+        prev.rotation === rotation &&
+        prev.visualRotation === rotation &&
+        prev.isOn === isOn &&
+        samePropertyBag(prev.properties, cell.properties)
+      ) {
+        return prev;
+      }
+      return {
+        row: r,
+        col: c,
+        type: cell.type,
+        rotation,
+        visualRotation: rotation,
+        isOn,
+        properties: cell.properties ? { ...cell.properties } : undefined,
+      };
+    })
   );
 }
 

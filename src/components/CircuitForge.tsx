@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -54,6 +54,7 @@ import type {
 } from '../game/types';
 import { GameBoard } from './GameBoard';
 import { Tile } from './Tile';
+import { createPortal } from 'react-dom';
 
 interface CircuitForgeProps {
   puzzles: CustomPuzzleRecord[];
@@ -185,8 +186,15 @@ export const CircuitForge: React.FC<CircuitForgeProps> = ({
   const [testTraceMode, setTestTraceMode] = useState(false);
 
   const editGrid = history.present;
-  const editTileStates = useMemo(() => gridToTileStates(editGrid), [editGrid]);
+  // Unchanged cells keep their previous state object, so an edit re-renders only the cells it changed.
+  const editTileStatesRef = useRef<TileState[][] | undefined>(undefined);
+  const editTileStates = useMemo(() => {
+    const next = gridToTileStates(editGrid, editTileStatesRef.current);
+    editTileStatesRef.current = next;
+    return next;
+  }, [editGrid]);
   const editEval = useMemo(() => evaluateCircuit(editTileStates), [editTileStates]);
+  const editWinningSet = useMemo(() => new Set(editEval.winningPath), [editEval.winningPath]);
   const validation = useMemo(
     () => validateCustomPuzzle(editGrid, solutionGrid),
     [editGrid, solutionGrid]
@@ -646,7 +654,7 @@ export const CircuitForge: React.FC<CircuitForgeProps> = ({
                           tile={tile}
                           energized={editEval.energized.has(key)}
                           energizedDepth={editEval.energizedDepth.get(key) ?? 0}
-                          isWinningPath={editEval.isWon && editEval.winningPath.includes(key)}
+                          isWinningPath={editEval.isWon && editWinningSet.has(key)}
                           isHinted={false}
                           signalState={editEval.tileSignals.get(key) ?? 'off'}
                           portInputs={editEval.portInputs.get(key)}
@@ -1257,49 +1265,53 @@ export const CircuitForge: React.FC<CircuitForgeProps> = ({
 
       {/* Share Code Modal */}
       {exportedCode && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Export Puzzle Share Code"
-        >
-          <div className="modal-card modal-card--pause">
-            <div className="modal-header-block">
-              <span className="modal-card__eyebrow">CIRCUIT FORGE // SHAREABLE CODE</span>
-              <h3 className="modal-card__title">EXPORT PUZZLE</h3>
-              <p className="modal-card__subtitle">
-                Share this compact code with other GRIDBREAK players to import your puzzle.
-              </p>
-            </div>
-
-            <textarea
-              readOnly
-              rows={4}
-              className="forge-code-box"
-              value={exportedCode}
-              aria-label="Exported GBF1 puzzle code"
-            />
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="cyber-btn cyber-btn--primary"
-                onClick={handleCopyShareCode}
-              >
-                {copiedCode ? <Check size={15} /> : <Copy size={15} />}
-                {copiedCode ? 'COPIED TO CLIPBOARD' : 'COPY CODE'}
-              </button>
-
-              <button
-                type="button"
-                className="cyber-btn"
-                onClick={() => setExportedCode(null)}
-              >
-                CLOSE
-              </button>
+        createPortal(
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Export Puzzle Share Code"
+          >
+            <div className="modal-card modal-card--pause">
+              <div className="modal-header-block">
+                <span className="modal-card__eyebrow">CIRCUIT FORGE // SHAREABLE CODE</span>
+                <h3 className="modal-card__title">EXPORT PUZZLE</h3>
+                <p className="modal-card__subtitle">
+                  Share this compact code with other GRIDBREAK players to import your puzzle.
+                </p>
+              </div>
+  
+              <textarea
+                readOnly
+                rows={4}
+                className="forge-code-box"
+                value={exportedCode}
+                aria-label="Exported GBF1 puzzle code"
+              />
+  
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="cyber-btn cyber-btn--primary"
+                  onClick={handleCopyShareCode}
+                >
+                  {copiedCode ? <Check size={15} /> : <Copy size={15} />}
+                  {copiedCode ? 'COPIED TO CLIPBOARD' : 'COPY CODE'}
+                </button>
+  
+                <button
+                  type="button"
+                  className="cyber-btn"
+                  onClick={() => setExportedCode(null)}
+                >
+                  CLOSE
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+          ,
+          document.body
+        )
       )}
     </section>
   );

@@ -1,0 +1,3 @@
+{
+  "gridbreak_save_v1": "{\"schemaVersion\":5,\"unlockedLevels\":[1,2,3,4],\"levels\":{\"1\":{\"completed\":true,\"stars\":3,\"bestScore\":1200,\"bestMoves\":14,\"bestTime\":95},\"2\":{\"completed\":true,\"stars\":2,\"bestScore\":900,\"bestMoves\":22,\"bestTime\":140},\"3\":{\"completed\":true,\"stars\":1,\"bestScore\":700,\"bestMoves\":31,\"bestTime\":210}},\"settings\":{\"soundEnabled\":false,\"musicEnabled\":false,\"animationsEnabled\":true},\"lastPlayedLevel\":4,\"daily\":{\"records\":{\"2026-12-20\":{\"dateKey\":\"2026-12-20\",\"score\":850,\"moves\":18,\"elapsedSeconds\":120,\"stars\":2,\"completed\":true,\"hintsUsed\":null}}}}"
+}

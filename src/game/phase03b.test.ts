@@ -232,6 +232,39 @@ describe('Phase 03B — Board-Level AND & XOR Gate Truth Tables', () => {
     return board;
   }
 
+  it('AND gate: when both inputs are HIGH, both input routes are on the winning path', () => {
+    const solved = evaluateCircuit(buildDualGateBoard('and_gate', 'high', 'high'));
+    expect(solved.isWon).toBe(true);
+    // Both sources, both input routes, the gate and the output route are all powering the destination.
+    for (const key of ['1,0', '1,1', '1,2', '1,3', '1,4', '0,2']) {
+      expect(solved.winningPath).toContain(key);
+    }
+    // Causes come before the tiles they power: the destination is last.
+    expect(solved.winningPath[solved.winningPath.length - 1]).toBe('0,2');
+    expect(solved.winningPath.indexOf('1,1')).toBeLessThan(solved.winningPath.indexOf('1,2'));
+    expect(solved.winningPath.indexOf('1,3')).toBeLessThan(solved.winningPath.indexOf('1,2'));
+  });
+
+  it('AND gate: active routes follow the gate evaluation during play, not the solved state', () => {
+    // Unsolved: the destination is removed, so nothing is on the winning path, yet the gate is HIGH.
+    const unsolved = buildDualGateBoard('and_gate', 'high', 'high');
+    unsolved[0][2] = { ...unsolved[0][2], type: 'empty', properties: undefined };
+    const playing = evaluateCircuit(unsolved);
+    expect(playing.isWon).toBe(false);
+    expect(playing.winningPath).toEqual([]);
+    expect(playing.andActiveRoutes.has('1,1')).toBe(true);
+    expect(playing.andActiveRoutes.has('1,3')).toBe(true);
+    expect(playing.andActiveRoutes.has('0,2')).toBe(false);
+
+    // Solved: the output route is active as well.
+    const solved = evaluateCircuit(buildDualGateBoard('and_gate', 'high', 'high'));
+    expect(solved.andActiveRoutes).toEqual(new Set(['1,1', '1,3', '0,2']));
+
+    // One input LOW: the gate is LOW, so no AND route is active.
+    const oneLow = evaluateCircuit(buildDualGateBoard('and_gate', 'high', 'low'));
+    expect(oneLow.andActiveRoutes.size).toBe(0);
+  });
+
   it('verifies complete AND gate board behavior including undriven rejection', () => {
     expect(evaluateCircuit(buildDualGateBoard('and_gate', 'high', 'high')).isWon).toBe(true);
 

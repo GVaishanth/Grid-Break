@@ -138,6 +138,24 @@ export function createReplayRecord(params: {
  * Never mutates `replay.initialGrid` or any external level config.
  * Supports arbitrary forward stepping, backward stepping, timeline seeking, and restart.
  */
+/**
+ * Replay state after the last reconstructed step. Frames are immutable (every action builds a new board),
+ * so a forward request resumes from here instead of replaying from step 0. The cursor is used only for the
+ * same replay's actions and initial grid (by identity), and only when the requested step is not earlier.
+ */
+interface ReplayCursor {
+  actions: ReplayAction[];
+  initialGrid: TileBlueprint[][];
+  step: number;
+  board: TileState[][];
+  moveCount: number;
+  hintCount: number;
+  lastAction: ReplayAction | null;
+  timestampMs: number;
+}
+
+let replayCursor: ReplayCursor | null = null;
+
 export function reconstructReplayFrame(
   replay: ReplayRecord,
   requestedStep: number
@@ -145,13 +163,21 @@ export function reconstructReplayFrame(
   const totalSteps = replay.actions.length;
   const clampedStep = Math.max(0, Math.min(totalSteps, Math.floor(requestedStep)));
 
-  let board = gridToTileStates(replay.initialGrid);
-  let moveCount = 0;
-  let hintCount = 0;
-  let lastAction: ReplayAction | null = null;
-  let timestampMs = 0;
+  const cursor =
+    replayCursor !== null &&
+    replayCursor.actions === replay.actions &&
+    replayCursor.initialGrid === replay.initialGrid &&
+    replayCursor.step <= clampedStep
+      ? replayCursor
+      : null;
 
-  for (let i = 0; i < clampedStep; i++) {
+  let board = cursor ? cursor.board : gridToTileStates(replay.initialGrid);
+  let moveCount = cursor ? cursor.moveCount : 0;
+  let hintCount = cursor ? cursor.hintCount : 0;
+  let lastAction: ReplayAction | null = cursor ? cursor.lastAction : null;
+  let timestampMs = cursor ? cursor.timestampMs : 0;
+
+  for (let i = cursor ? cursor.step : 0; i < clampedStep; i++) {
     const action = replay.actions[i];
     lastAction = action;
     timestampMs = action.timestampMs;
@@ -207,6 +233,17 @@ export function reconstructReplayFrame(
         break;
     }
   }
+
+  replayCursor = {
+    actions: replay.actions,
+    initialGrid: replay.initialGrid,
+    step: clampedStep,
+    board,
+    moveCount,
+    hintCount,
+    lastAction,
+    timestampMs,
+  };
 
   const evaluation = evaluateCircuit(board);
 
