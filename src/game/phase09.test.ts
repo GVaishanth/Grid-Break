@@ -174,6 +174,62 @@ describe('Phase 09 — Deterministic Action Recording, Seeking & Reversing', () 
     // Original Level 20 configuration was NEVER mutated
     expect(JSON.stringify(level20)).toBe(originalLevelSnapshot);
   });
+
+  it('cached forward/backward seeking returns the same frames as fresh reconstruction', () => {
+    const lvl1 = getLevelById(1)!;
+    let board = createBoardFromLevel(lvl1);
+    const actions: ReplayAction[] = [];
+    for (const step of lvl1.solutionPath) {
+      const needed = minClicksToMatch(board[step.row][step.col], step);
+      for (let i = 0; i < needed; i++) {
+        board = interactWithTile(board, step.row, step.col).board;
+        actions.push(
+          createReplayAction(actions.length, actions.length * 300, 'rotate', {
+            row: step.row,
+            col: step.col,
+            rotation: board[step.row][step.col].rotation,
+          })
+        );
+      }
+    }
+    const replay = createReplayRecord({
+      mode: 'campaign',
+      levelId: 1,
+      levelName: lvl1.name,
+      initialGrid: lvl1.initialGrid,
+      actions,
+      totalMoves: actions.length,
+      elapsedSeconds: 8,
+      hintsUsed: 0,
+      stars: 3,
+      score: 2150,
+    });
+    // A new actions array has a new identity, so reconstructing from it never uses the cached cursor.
+    const serialize = (f: ReturnType<typeof reconstructReplayFrame>) =>
+      JSON.stringify({
+        board: f.board,
+        moveCount: f.moveCount,
+        hintCount: f.hintCount,
+        lastAction: f.lastAction,
+        timestampMs: f.timestampMs,
+        isWon: f.evaluation.isWon,
+        winningPath: f.evaluation.winningPath,
+        energized: Array.from(f.evaluation.energized),
+        tileSignals: Array.from(f.evaluation.tileSignals.entries()),
+        andActiveRoutes: Array.from(f.evaluation.andActiveRoutes),
+      });
+    const fresh = (step: number) =>
+      serialize(reconstructReplayFrame({ ...replay, actions: replay.actions.slice() }, step));
+
+    const total = replay.actions.length;
+    const forward = Array.from({ length: total + 1 }, (_, s) => serialize(reconstructReplayFrame(replay, s)));
+    for (let s = total; s >= 0; s--) {
+      expect(serialize(reconstructReplayFrame(replay, s))).toBe(forward[s]);
+    }
+    for (let s = 0; s <= total; s++) {
+      expect(forward[s]).toBe(fresh(s));
+    }
+  });
 });
 
 describe('Phase 09 — Replay Storage Persistence & Export/Import Validation', () => {

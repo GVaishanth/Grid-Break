@@ -136,6 +136,11 @@ export interface CircuitEvaluation {
   activeConnections: Map<string, Set<Direction>>;
   isWon: boolean;
   winningPath: string[];
+  /**
+   * Routes carrying an active HIGH AND-gate connection: both input routes of a gate whose output is
+   * HIGH, and its output route. Derived from the evaluation, independent of whether the level is solved.
+   */
+  andActiveRoutes: Set<string>;
 
   // Phase 03B signal-processing engine fields
   tileSignals: Map<string, SignalState>;
@@ -169,9 +174,83 @@ export type Screen =
   | 'daily'
   | 'forge'
   | 'replays'
+  | 'endless'
+  | 'timeAttack'
+  | 'achievements'
+  | 'statistics'
   | 'game'
   | 'howToPlay'
   | 'settings';
+
+export type AchievementCategory =
+  | 'campaign'
+  | 'mechanics'
+  | 'performance'
+  | 'exploration';
+
+export interface AchievementDefinition {
+  id: string;
+  name: string;
+  description: string;
+  category: AchievementCategory;
+  conditionLabel: string;
+  target: number;
+}
+
+export interface AchievementRecord {
+  id: string;
+  progress: number;
+  target: number;
+  completed: boolean;
+  unlockedAt: string | null;
+}
+
+export interface LifetimeMetrics {
+  totalPlaytimeSeconds: number;
+  totalMoves: number;
+  totalHintsUsed: number;
+  totalClears: number;
+  currentNoRestartStreak: number;
+  bestNoRestartStreak: number;
+  solvedWithoutHints: number;
+  solvedAtParMoves: number;
+  solvedUnderParTime: number;
+  usedSplitter: boolean;
+  usedTeleporter: boolean;
+  usedXor: boolean;
+  usedCapacitor: boolean;
+  maxAdvancedTypesInWin: number;
+}
+
+export interface ProfileSaveData {
+  schemaVersion: number;
+  achievements: Record<string, AchievementRecord>;
+  metrics: LifetimeMetrics;
+}
+
+export interface PlayerStatisticsSnapshot {
+  campaignCompletionPct: number;
+  totalStars: number;
+  maxStars: number;
+  totalPlaytimeSeconds: number;
+  totalMoves: number;
+  campaignLevelsCompleted: number;
+  totalCampaignLevels: number;
+  totalClearsAllModes: number;
+  averageMovesPerLevel: number;
+  hintsUsed: number;
+  dailyCurrentStreak: number;
+  dailyLongestStreak: number;
+  dailyCompletedCount: number;
+  endlessHighestLevel: number;
+  endlessBestScore: number;
+  timeAttackMedals: number;
+  customPuzzlesCreated: number;
+  replaysRecorded: number;
+  bestNoRestartStreak: number;
+  achievementsUnlocked: number;
+  achievementsTotal: number;
+}
 
 export type ReplayActionType = 'rotate' | 'toggle' | 'hint' | 'restart' | 'complete';
 
@@ -223,7 +302,62 @@ export interface CustomPuzzleRecord {
   timeLimit: number;
 }
 
-export type GameMode = 'campaign' | 'daily';
+export type GameMode = 'campaign' | 'daily' | 'endless' | 'timeAttack';
+
+export type EndlessDifficultyTier =
+  | 'INITIATION'
+  | 'SYNAPTIC'
+  | 'BIFURCATION'
+  | 'QUANTUM'
+  | 'SINGULARITY';
+
+export interface EndlessPuzzleConfig extends LevelConfig {
+  runSeed: string;
+  stageNumber: number;
+  tier: EndlessDifficultyTier;
+}
+
+export interface EndlessPersonalBest {
+  highestLevel: number;
+  bestScore: number;
+  bestTotalMoves: number | null;
+  bestTotalTime: number | null;
+  bestSeed: string | null;
+  runsPlayed: number;
+  totalLevelsCleared: number;
+}
+
+export type TimeAttackMedal = 'NONE' | 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
+
+export interface TimeAttackSetDefinition {
+  id: string;
+  name: string;
+  subtitle: string;
+  difficulty: 'MEDIUM' | 'HARD' | 'EXPERT';
+  puzzleCount: number;
+  countdownSeconds: number;
+  medalThresholds: {
+    platinumTime: number;
+    goldTime: number;
+    silverTime: number;
+    bronzeTime: number;
+  };
+  seeds: string[];
+}
+
+export interface TimeAttackRecord {
+  setId: string;
+  completedCount: number;
+  bestScore: number;
+  bestTimeSeconds: number | null;
+  bestMoves: number | null;
+  bestMedal: TimeAttackMedal;
+}
+
+export interface ArcadeSaveData {
+  endless: EndlessPersonalBest;
+  timeAttack: Record<string, TimeAttackRecord>;
+}
 
 export type DailyAttemptMode = 'official' | 'practice';
 

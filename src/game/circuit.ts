@@ -180,16 +180,6 @@ export function getTileOpenings(
   return Array.from(new Set([...profile.inputs, ...profile.outputs]));
 }
 
-/**
- * Returns the physical terminal ports drawn on a tile (including OFF switches).
- */
-export function getTilePorts(
-  tile: Pick<TileBlueprint, 'type' | 'rotation' | 'properties'>
-): Direction[] {
-  const profile = getTilePortProfile({ ...tile, isOn: true });
-  return Array.from(new Set([...profile.inputs, ...profile.outputs]));
-}
-
 const INTERACTIVE_TYPES = new Set<TileType>([
   'straight',
   'corner',
@@ -239,13 +229,15 @@ export function interactWithTile(
     return { board, changed: false, action: null };
   }
 
-  const nextBoard = board.map((r) =>
-    r.map((cell) => ({
-      ...cell,
-      properties: cell.properties ? { ...cell.properties } : undefined,
-    }))
-  );
-  const tile = nextBoard[row][col];
+  // Structural sharing: only the clicked row and cell are copied. Every other tile object is reused,
+  // so the board stays immutable for callers and unchanged tiles keep their identity for rendering.
+  const nextBoard = board.slice();
+  nextBoard[row] = board[row].slice();
+  const tile: TileState = {
+    ...target,
+    properties: target.properties ? { ...target.properties } : undefined,
+  };
+  nextBoard[row][col] = tile;
 
   if (tile.type === 'switch') {
     tile.isOn = !tile.isOn;
@@ -280,26 +272,54 @@ interface CombinationalPassResult {
   nextGateOutputs: Map<string, SignalState>;
 }
 
+/** Board-constant data shared by every flood of one evaluation: cell keys and port profiles. */
+interface BoardContext {
+  rows: number;
+  cols: number;
+  keys: string[];
+  profiles: TilePortProfile[];
+}
+
+const DIR_INDEX: Record<Direction, number> = { N: 0, E: 1, S: 2, W: 3 };
+
+function buildBoardContext(board: TileState[][]): BoardContext {
+  const rows = board.length;
+  const cols = board[0]?.length ?? 0;
+  const keys: string[] = new Array(rows * cols);
+  const profiles: TilePortProfile[] = new Array(rows * cols);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      keys[r * cols + c] = tileKey(r, c);
+      profiles[r * cols + c] = getTilePortProfile(board[r][c]);
+    }
+  }
+  return { rows, cols, keys, profiles };
+}
+
 /**
  * Executes a single fresh signal flood from all active drivers (sources, capacitors,
  * and current combinational gate outputs) through passive conductors, directed diodes,
  * splitters, switches, and validated teleporter pairs.
+ *
+ * Hot-path notes: emit and edge dedupe use numeric ids; teleporter edges keep their string id,
+ * which carries the pair id. Both kinds share one Map, so edges keep their insertion order.
  */
 function runSignalFlood(
   board: TileState[][],
+  ctx: BoardContext,
   gateOutputs: Map<string, SignalState>,
   capacitorOutputs: Map<string, SignalState>,
   teleporterPartners: Map<string, { row: number; col: number; pairId: string }>
 ): CombinationalPassResult {
-  const rows = board.length;
-  const cols = board[0]?.length ?? 0;
+  const { rows, cols, keys, profiles } = ctx;
+  const cellCount = rows * cols;
 
   const tileSignals = new Map<string, SignalState>();
   const portInputs = new Map<string, Partial<Record<Direction, SignalState>>>();
   const portOutputs = new Map<string, Partial<Record<Direction, SignalState>>>();
   const blockedPorts = new Map<string, Set<Direction>>();
   const activeConnections = new Map<string, Set<Direction>>();
-  const edgeMap = new Map<string, DirectedSignalEdge>();
+  const edgeMap = new Map<number | string, DirectedSignalEdge>();
   const teleporterEntryKeys = new Set<string>();
   const teleporterExitKeys = new Set<string>();
 
@@ -339,8 +359,12 @@ function runSignalFlood(
     set.add(dir);
   };
 
-  const recordEdge = (edge: DirectedSignalEdge) => {
-    const id = `${edge.fromKey}->${edge.toKey}:${edge.direction}:${edge.viaTeleporterPair ?? ''}:${edge.blocked ? 'B' : 'O'}`;
+  const recordEdge = (edge: DirectedSignalEdge, fromIdx: number, toIdx: number) => {
+    const blockedBit = edge.blocked ? 1 : 0;
+    const id: number | string =
+      edge.viaTeleporterPair === undefined
+        ? ((fromIdx * cellCount + toIdx) * 4 + DIR_INDEX[edge.direction]) * 2 + blockedBit
+        : `${edge.fromKey}->${edge.toKey}:${edge.direction}:${edge.viaTeleporterPair}:${blockedBit ? 'B' : 'O'}`;
     const existing = edgeMap.get(id);
     if (!existing || (existing.signal !== 'high' && edge.signal === 'high')) {
       edgeMap.set(id, edge);
@@ -357,13 +381,15 @@ function runSignalFlood(
   }
 
   const queue: EmitTask[] = [];
-  const visitedEmits = new Set<string>();
+  let head = 0;
+  const visitedEmits = new Set<number>();
 
   const enqueueEmit = (row: number, col: number, outDir: Direction, signal: 'high' | 'low') => {
-    const key = tileKey(row, col);
-    const visitId = `${key}:${outDir}:${signal}`;
+    const idx = row * cols + col;
+    const visitId = (idx * 4 + DIR_INDEX[outDir]) * 2 + (signal === 'high' ? 1 : 0);
     if (visitedEmits.has(visitId)) return;
     visitedEmits.add(visitId);
+    const key = keys[idx];
     setPortOutput(key, outDir, signal);
     tileSignals.set(key, mergeSignals(tileSignals.get(key), signal));
     queue.push({ row, col, outDir, signal });
@@ -373,8 +399,8 @@ function runSignalFlood(
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const tile = board[r][c];
-      const key = tileKey(r, c);
-      const profile = getTilePortProfile(tile);
+      const key = keys[r * cols + c];
+      const profile = profiles[r * cols + c];
 
       if (tile.type === 'source') {
         for (const outDir of profile.outputs) {
@@ -398,10 +424,11 @@ function runSignalFlood(
     }
   }
 
-  // BFS propagation across physical neighbors and validated teleporter pairs
-  while (queue.length > 0) {
-    const task = queue.shift()!;
-    const fromKey = tileKey(task.row, task.col);
+  // BFS propagation across physical neighbors and validated teleporter pairs (FIFO, head index).
+  while (head < queue.length) {
+    const task = queue[head++];
+    const fromIdx = task.row * cols + task.col;
+    const fromKey = keys[fromIdx];
     const { dr, dc } = DIRECTION_DELTAS[task.outDir];
     const nr = task.row + dr;
     const nc = task.col + dc;
@@ -410,35 +437,44 @@ function runSignalFlood(
       continue;
     }
 
+    const nIdx = nr * cols + nc;
     const neighbor = board[nr][nc];
-    const neighborKey = tileKey(nr, nc);
+    const neighborKey = keys[nIdx];
     const entryDir = OPPOSITE_DIRECTION[task.outDir];
-    const neighborProfile = getTilePortProfile(neighbor);
+    const neighborProfile = profiles[nIdx];
 
     // Check if neighbor accepts incoming signal on entryDir
     if (!neighborProfile.inputs.includes(entryDir)) {
       // Detect reverse-blocked port on directed tiles (e.g., diode output, splitter output, gate output)
       if (neighborProfile.outputs.includes(entryDir)) {
         markBlocked(neighborKey, entryDir);
-        recordEdge({
-          fromKey,
-          toKey: neighborKey,
-          direction: task.outDir,
-          signal: task.signal,
-          blocked: true,
-        });
+        recordEdge(
+          {
+            fromKey,
+            toKey: neighborKey,
+            direction: task.outDir,
+            signal: task.signal,
+            blocked: true,
+          },
+          fromIdx,
+          nIdx
+        );
       }
       continue;
     }
 
     // Valid physical connection from `fromKey` -> `neighborKey`
     setPortInput(neighborKey, entryDir, task.signal);
-    recordEdge({
-      fromKey,
-      toKey: neighborKey,
-      direction: task.outDir,
-      signal: task.signal,
-    });
+    recordEdge(
+      {
+        fromKey,
+        toKey: neighborKey,
+        direction: task.outDir,
+        signal: task.signal,
+      },
+      fromIdx,
+      nIdx
+    );
 
     if (task.signal === 'high') {
       // Preserve legacy activeConnections for HIGH current (excluding OFF switches)
@@ -503,21 +539,25 @@ function runSignalFlood(
         tileSignals.set(neighborKey, mergeSignals(tileSignals.get(neighborKey), task.signal));
         const partner = teleporterPartners.get(neighborKey);
         if (partner) {
-          const partnerKey = tileKey(partner.row, partner.col);
-          const partnerTile = board[partner.row][partner.col];
-          const partnerProfile = getTilePortProfile(partnerTile);
+          const partnerIdx = partner.row * cols + partner.col;
+          const partnerKey = keys[partnerIdx];
+          const partnerProfile = profiles[partnerIdx];
           teleporterEntryKeys.add(neighborKey);
           teleporterExitKeys.add(partnerKey);
           tileSignals.set(partnerKey, mergeSignals(tileSignals.get(partnerKey), task.signal));
 
           for (const exitDir of partnerProfile.outputs) {
-            recordEdge({
-              fromKey: neighborKey,
-              toKey: partnerKey,
-              direction: exitDir,
-              signal: task.signal,
-              viaTeleporterPair: partner.pairId,
-            });
+            recordEdge(
+              {
+                fromKey: neighborKey,
+                toKey: partnerKey,
+                direction: exitDir,
+                signal: task.signal,
+                viaTeleporterPair: partner.pairId,
+              },
+              nIdx,
+              partnerIdx
+            );
             enqueueEmit(partner.row, partner.col, exitDir, task.signal);
           }
         }
@@ -545,8 +585,9 @@ function runSignalFlood(
       const tile = board[r][c];
       if (!isLogicGate(tile.type)) continue;
 
-      const key = tileKey(r, c);
-      const profile = getTilePortProfile(tile);
+      const idx = r * cols + c;
+      const key = keys[idx];
+      const profile = profiles[idx];
       const inputs = portInputs.get(key) ?? {};
 
       let outSig: SignalState = 'off';
@@ -575,7 +616,7 @@ function runSignalFlood(
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (board[r][c].type !== 'teleporter') continue;
-      const key = tileKey(r, c);
+      const key = keys[r * cols + c];
       const isEntry = teleporterEntryKeys.has(key);
       const isExit = teleporterExitKeys.has(key);
       if (isEntry && isExit) {
@@ -602,6 +643,15 @@ function runSignalFlood(
   };
 }
 
+/** Same entries, same values: equivalent to comparing serializeMap() output, without building strings. */
+function sameGateOutputs(a: Map<string, SignalState>, b: Map<string, SignalState>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) {
+    if (b.get(k) !== v) return false;
+  }
+  return true;
+}
+
 function serializeMap(map: Map<string, SignalState | number>): string {
   return Array.from(map.entries())
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -614,6 +664,7 @@ function serializeMap(map: Map<string, SignalState | number>): string {
  */
 function computePathTelemetry(
   board: TileState[][],
+  andGateKeys: Set<string>,
   edges: DirectedSignalEdge[],
   tileSignals: Map<string, SignalState>,
   isWon: boolean,
@@ -669,24 +720,44 @@ function computePathTelemetry(
     }
   }
 
+  // An AND gate emits HIGH only when BOTH inputs are HIGH, so every HIGH input route is a cause of
+  // its output. The BFS parent records only one of them, so AND gates take all HIGH inputs instead.
+  // Every other tile keeps its single BFS parent, so linear paths are unchanged.
+  const highInputsOfAnd = new Map<string, string[]>();
+  for (const edge of edges) {
+    if (edge.blocked || edge.signal !== 'high') continue;
+    if (!andGateKeys.has(edge.toKey)) continue;
+    let list = highInputsOfAnd.get(edge.toKey);
+    if (!list) {
+      list = [];
+      highInputsOfAnd.set(edge.toKey, list);
+    }
+    if (!list.includes(edge.fromKey)) list.push(edge.fromKey);
+  }
+
+  const causesOf = (key: string): string[] => {
+    const andInputs = highInputsOfAnd.get(key);
+    if (andInputs) return [...andInputs].sort();
+    const p = parent.get(key);
+    return p ? [p] : [];
+  };
+
   const winningPath: string[] = [];
   if (isWon && destKeys.length > 0) {
-    const seenWin = new Set<string>();
+    // Post-order walk: causes are emitted before the tiles they power, source to destination.
+    const emitted = new Set<string>();
+    const inProgress = new Set<string>();
+    const emit = (key: string): void => {
+      if (emitted.has(key) || inProgress.has(key)) return;
+      inProgress.add(key);
+      for (const cause of causesOf(key)) emit(cause);
+      inProgress.delete(key);
+      emitted.add(key);
+      winningPath.push(key);
+    };
     for (const dk of destKeys) {
       if (!parent.has(dk)) continue;
-      const branch: string[] = [];
-      let cursor: string | null = dk;
-      while (cursor) {
-        branch.push(cursor);
-        cursor = parent.get(cursor) ?? null;
-      }
-      branch.reverse();
-      for (const node of branch) {
-        if (!seenWin.has(node)) {
-          seenWin.add(node);
-          winningPath.push(node);
-        }
-      }
+      emit(dk);
     }
   }
 
@@ -708,11 +779,15 @@ export function evaluateCircuit(board: TileState[][]): CircuitEvaluation {
   const destKeys: string[] = [];
   const capacitorKeys: string[] = [];
   const teleportersByPair = new Map<string, Array<{ row: number; col: number; key: string }>>();
+  const andGateKeys = new Set<string>();
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const tile = board[r][c];
       const key = tileKey(r, c);
+      if (tile.type === 'and_gate') {
+        andGateKeys.add(key);
+      }
       if (tile.type === 'source') {
         sourceKeys.push(key);
       } else if (tile.type === 'destination') {
@@ -763,12 +838,8 @@ export function evaluateCircuit(board: TileState[][]): CircuitEvaluation {
 
   const tickHistory: TickSnapshot[] = [];
   const seenTickStates = new Map<string, number>();
-  let finalPass: CombinationalPassResult = runSignalFlood(
-    board,
-    new Map(),
-    new Map(),
-    teleporterPartners
-  );
+  const ctx = buildBoardContext(board);
+  let finalPass: CombinationalPassResult | null = null;
   let ticksExecuted = 0;
 
   for (let tick = 0; tick < MAX_SIMULATION_TICKS; tick++) {
@@ -793,18 +864,16 @@ export function evaluateCircuit(board: TileState[][]): CircuitEvaluation {
     // Solve combinational gates to a fixed point within this tick
     let gateOutputs = new Map<string, SignalState>();
     const seenPassHashes = new Map<string, Map<string, SignalState>>();
-    let passResult = runSignalFlood(board, gateOutputs, capOutputs, teleporterPartners);
+    let passResult = runSignalFlood(board, ctx, gateOutputs, capOutputs, teleporterPartners);
     let oscillated = false;
 
     for (let pass = 0; pass < MAX_COMBINATIONAL_PASSES; pass++) {
-      const prevHash = serializeMap(gateOutputs);
-      const nextHash = serializeMap(passResult.nextGateOutputs);
-
-      if (prevHash === nextHash) {
+      if (sameGateOutputs(gateOutputs, passResult.nextGateOutputs)) {
         // Combinational steady state achieved
         break;
       }
 
+      const nextHash = serializeMap(passResult.nextGateOutputs);
       if (seenPassHashes.has(nextHash)) {
         // Combinational feedback oscillation detected (e.g. odd-inverter loop)
         oscillated = true;
@@ -819,9 +888,9 @@ export function evaluateCircuit(board: TileState[][]): CircuitEvaluation {
         break;
       }
 
-      seenPassHashes.set(prevHash, new Map(gateOutputs));
+      seenPassHashes.set(serializeMap(gateOutputs), new Map(gateOutputs));
       gateOutputs = passResult.nextGateOutputs;
-      passResult = runSignalFlood(board, gateOutputs, capOutputs, teleporterPartners);
+      passResult = runSignalFlood(board, ctx, gateOutputs, capOutputs, teleporterPartners);
     }
 
     finalPass = passResult;
@@ -891,6 +960,10 @@ export function evaluateCircuit(board: TileState[][]): CircuitEvaluation {
     }
   }
 
+  // The tick loop assigns finalPass before any break, so it is set whenever the loop runs.
+  const resolvedPass: CombinationalPassResult =
+    finalPass ?? runSignalFlood(board, ctx, new Map(), new Map(), teleporterPartners);
+
   // Assemble runtime capacitor summary
   const capacitorCharges = new Map<string, CapacitorRuntimeState>();
   for (const key of capacitorKeys) {
@@ -907,25 +980,26 @@ export function evaluateCircuit(board: TileState[][]): CircuitEvaluation {
 
   // Assemble energized set (strictly HIGH tiles — 100% compatible with Levels 1–10)
   const energized = new Set<string>();
-  for (const [key, sig] of finalPass.tileSignals.entries()) {
+  for (const [key, sig] of resolvedPass.tileSignals.entries()) {
     if (sig === 'high') {
       energized.add(key);
     }
   }
   for (const srcKey of sourceKeys) {
     energized.add(srcKey);
-    finalPass.tileSignals.set(srcKey, 'high');
+    resolvedPass.tileSignals.set(srcKey, 'high');
   }
 
   // Evaluate win condition: stable circuit + all destinations receiving HIGH
   const allDestinationsPowered =
-    destKeys.length > 0 && destKeys.every((dk) => finalPass.tileSignals.get(dk) === 'high');
+    destKeys.length > 0 && destKeys.every((dk) => resolvedPass.tileSignals.get(dk) === 'high');
   const isWon = circuitStatus === 'stable' && allDestinationsPowered;
 
   const { energizedDepth, winningPath } = computePathTelemetry(
     board,
-    finalPass.edges,
-    finalPass.tileSignals,
+    andGateKeys,
+    resolvedPass.edges,
+    resolvedPass.tileSignals,
     isWon,
     destKeys
   );
@@ -939,7 +1013,7 @@ export function evaluateCircuit(board: TileState[][]): CircuitEvaluation {
         const key = tileKey(r, c);
         const profile = getTilePortProfile(tile);
         const rec: Partial<Record<Direction, SignalState>> = {};
-        const observed = finalPass.portInputs.get(key) ?? {};
+        const observed = resolvedPass.portInputs.get(key) ?? {};
         for (const inDir of profile.inputs) {
           rec[inDir] = observed[inDir] ?? 'off';
         }
@@ -948,25 +1022,39 @@ export function evaluateCircuit(board: TileState[][]): CircuitEvaluation {
     }
   }
 
+  // Active AND-gate routes, derived from the final pass: a gate whose evaluated output is HIGH drives
+  // its HIGH input edges and its HIGH output edge. Both input routes and the output route are marked.
+  const andActiveRoutes = new Set<string>();
+  for (const edge of resolvedPass.edges) {
+    if (edge.blocked || edge.signal !== 'high') continue;
+    if (andGateKeys.has(edge.toKey) && resolvedPass.nextGateOutputs.get(edge.toKey) === 'high') {
+      andActiveRoutes.add(edge.fromKey);
+    }
+    if (andGateKeys.has(edge.fromKey) && resolvedPass.nextGateOutputs.get(edge.fromKey) === 'high') {
+      andActiveRoutes.add(edge.toKey);
+    }
+  }
+
   return {
     energized,
     energizedDepth,
-    activeConnections: finalPass.activeConnections,
+    activeConnections: resolvedPass.activeConnections,
     isWon,
     winningPath,
-    tileSignals: finalPass.tileSignals,
-    portInputs: finalPass.portInputs,
-    portOutputs: finalPass.portOutputs,
+    andActiveRoutes,
+    tileSignals: resolvedPass.tileSignals,
+    portInputs: resolvedPass.portInputs,
+    portOutputs: resolvedPass.portOutputs,
     capacitorCharges,
     tickCount: ticksExecuted,
     circuitStatus,
     faultyTiles,
     invalidReason,
     trace: {
-      edges: finalPass.edges,
-      blockedPorts: finalPass.blockedPorts,
+      edges: resolvedPass.edges,
+      blockedPorts: resolvedPass.blockedPorts,
       gateInputs,
-      teleporterRoles: finalPass.teleporterRoles,
+      teleporterRoles: resolvedPass.teleporterRoles,
       tickHistory,
     },
   };

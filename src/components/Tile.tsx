@@ -20,8 +20,8 @@ export function getTeleporterChannelColor(pairId?: string): string {
   return TELEPORTER_CHANNEL_COLORS[pairId.toUpperCase()] ?? '#00E5FF';
 }
 
-function signalColor(sig: SignalState | undefined, isWinningPath: boolean): string {
-  if (sig === 'high') return isWinningPath ? '#39FF88' : '#00E5FF';
+function signalColor(sig: SignalState | undefined, isGreen: boolean): string {
+  if (sig === 'high') return isGreen ? '#39FF88' : '#00E5FF';
   if (sig === 'low') return '#FFB020';
   return '#334B6E';
 }
@@ -30,7 +30,10 @@ interface TileProps {
   tile: TileState;
   energized: boolean;
   energizedDepth: number;
+  /** Solved level: this tile is on the winning path. */
   isWinningPath: boolean;
+  /** Derived from the AND-gate evaluation: an input or output route of a HIGH AND gate. */
+  isAndActive?: boolean;
   isHinted: boolean;
   disabled?: boolean;
   signalState?: SignalState;
@@ -44,12 +47,57 @@ interface TileProps {
   onInteract?: (row: number, col: number) => void;
 }
 
+function recordEqual<T extends object>(a: T | undefined, b: T | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = Object.keys(a) as Array<keyof T>;
+  if (keys.length !== Object.keys(b).length) return false;
+  for (const k of keys) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+function setEqual(a: Set<Direction> | undefined, b: Set<Direction> | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.size !== b.size) return false;
+  for (const v of a) if (!b.has(v)) return false;
+  return true;
+}
+
+/**
+ * Memo comparator. The evaluation derives fresh record and Set objects on every move, so identity
+ * alone would re-render every tile. Those props are compared by value. `tile` and `onInteract` stay
+ * identity checks: the board is immutable, so an unchanged tile keeps its object.
+ */
+function tilePropsEqual(prev: TileProps, next: TileProps): boolean {
+  for (const key of Object.keys(next) as Array<keyof TileProps>) {
+    const p = prev[key];
+    const n = next[key];
+    if (p === n) continue;
+    switch (key) {
+      case 'portInputs':
+      case 'portOutputs':
+        if (!recordEqual(p as object | undefined, n as object | undefined)) return false;
+        break;
+      case 'blockedPorts':
+        if (!setEqual(p as Set<Direction> | undefined, n as Set<Direction> | undefined)) return false;
+        break;
+      case 'capacitorState':
+        if (!recordEqual(p as object | undefined, n as object | undefined)) return false;
+        break;
+      default:
+        return false;
+    }
+  }
+  return true;
+}
+
 export const Tile: React.FC<TileProps> = React.memo(
   ({
     tile,
     energized,
     energizedDepth,
     isWinningPath,
+    isAndActive = false,
     isHinted,
     disabled = false,
     signalState = energized ? 'high' : 'off',
@@ -67,10 +115,13 @@ export const Tile: React.FC<TileProps> = React.memo(
     const isSwitchOff = tile.type === 'switch' && !tile.isOn;
     const isLowDriven = !energized && signalState === 'low';
     const profile = getTilePortProfile(tile);
+    // Green marks an active HIGH route: the winning path of a solved level, or a route that carries
+    // the HIGH output of an AND gate. Solved-level styling (tile-cell--winning) keeps isWinningPath only.
+    const isGreen = isWinningPath || isAndActive;
 
     const strokeColor = isFaulty
       ? '#FF3B6B'
-      : isWinningPath
+      : isGreen
         ? '#39FF88'
         : energized
           ? '#00E5FF'
@@ -80,7 +131,7 @@ export const Tile: React.FC<TileProps> = React.memo(
 
     const coreColor = isFaulty
       ? '#FFD1DE'
-      : isWinningPath
+      : isGreen
         ? '#D7FFE9'
         : energized
           ? '#C4F9FF'
@@ -90,7 +141,7 @@ export const Tile: React.FC<TileProps> = React.memo(
 
     const glowFilter = isFaulty
       ? 'drop-shadow(0 0 7px rgba(255, 59, 107, 0.9))'
-      : isWinningPath
+      : isGreen
         ? 'drop-shadow(0 0 6px rgba(57, 255, 136, 0.85))'
         : energized
           ? 'drop-shadow(0 0 6px rgba(0, 229, 255, 0.85))'
@@ -172,7 +223,7 @@ export const Tile: React.FC<TileProps> = React.memo(
     const portalChannel = (tile.properties?.pairId ?? 'A').toUpperCase();
     const portalColor = isFaulty
       ? '#FF3B6B'
-      : isWinningPath
+      : isGreen
         ? '#39FF88'
         : getTeleporterChannelColor(portalChannel);
 
@@ -314,7 +365,7 @@ export const Tile: React.FC<TileProps> = React.memo(
 
             {tile.type === 'source' && (
               <g style={{ filter: 'drop-shadow(0 0 7px rgba(0, 229, 255, 0.85))' }}>
-                <line x1="50" y1="0" x2="50" y2="30" stroke={isWinningPath ? '#39FF88' : '#00E5FF'} strokeWidth="12" />
+                <line x1="50" y1="0" x2="50" y2="30" stroke={isGreen ? '#39FF88' : '#00E5FF'} strokeWidth="12" />
                 <line x1="50" y1="0" x2="50" y2="30" stroke="#FFFFFF" strokeWidth="4" className="wire-flow" />
                 <circle
                   cx="50"
@@ -328,12 +379,12 @@ export const Tile: React.FC<TileProps> = React.memo(
                 <polygon
                   points="50,28 73,41 73,67 50,80 27,67 27,41"
                   fill="#0A223A"
-                  stroke={isWinningPath ? '#39FF88' : '#00E5FF'}
+                  stroke={isGreen ? '#39FF88' : '#00E5FF'}
                   strokeWidth="3.5"
                 />
                 <path
                   d="M53 39 L41 55 H50 L47 69 L59 53 H50 Z"
-                  fill={isWinningPath ? '#39FF88' : '#00E5FF'}
+                  fill={isGreen ? '#39FF88' : '#00E5FF'}
                 />
               </g>
             )}
@@ -341,7 +392,7 @@ export const Tile: React.FC<TileProps> = React.memo(
             {tile.type === 'destination' && (
               <g
                 style={{
-                  filter: isWinningPath
+                  filter: isGreen
                     ? 'drop-shadow(0 0 9px rgba(57, 255, 136, 0.95))'
                     : 'none',
                 }}
@@ -351,19 +402,19 @@ export const Tile: React.FC<TileProps> = React.memo(
                   y1="0"
                   x2="50"
                   y2="30"
-                  stroke={isWinningPath ? '#39FF88' : '#3C6270'}
+                  stroke={isGreen ? '#39FF88' : '#3C6270'}
                   strokeWidth="12"
                 />
-                {isWinningPath && (
+                {isGreen && (
                   <line x1="50" y1="0" x2="50" y2="30" stroke="#FFFFFF" strokeWidth="4" className="wire-flow" />
                 )}
                 <circle
                   cx="50"
                   cy="54"
                   r="24"
-                  fill={isWinningPath ? '#0E3829' : '#0B1729'}
+                  fill={isGreen ? '#0E3829' : '#0B1729'}
                   stroke="#39FF88"
-                  strokeOpacity={isWinningPath ? 1 : 0.45}
+                  strokeOpacity={isGreen ? 1 : 0.45}
                   strokeWidth="3.5"
                 />
                 <circle
@@ -371,12 +422,12 @@ export const Tile: React.FC<TileProps> = React.memo(
                   cy="54"
                   r="14"
                   fill="none"
-                  stroke={isWinningPath ? '#D7FFE9' : '#39FF88'}
-                  strokeOpacity={isWinningPath ? 0.95 : 0.35}
+                  stroke={isGreen ? '#D7FFE9' : '#39FF88'}
+                  strokeOpacity={isGreen ? 0.95 : 0.35}
                   strokeWidth="2.5"
                   strokeDasharray="6 4"
                 />
-                <circle cx="50" cy="54" r="6" fill={isWinningPath ? '#39FF88' : '#255248'} />
+                <circle cx="50" cy="54" r="6" fill={isGreen ? '#39FF88' : '#255248'} />
               </g>
             )}
 
@@ -397,14 +448,14 @@ export const Tile: React.FC<TileProps> = React.memo(
                   height="48"
                   rx="10"
                   fill={tile.isOn ? '#0A2236' : '#1E1610'}
-                  stroke={isWinningPath ? '#39FF88' : tile.isOn ? '#00E5FF' : '#FFB020'}
+                  stroke={isGreen ? '#39FF88' : tile.isOn ? '#00E5FF' : '#FFB020'}
                   strokeWidth="3"
                 />
-                <circle cx="50" cy="33" r="4.5" fill={tile.isOn ? (isWinningPath ? '#39FF88' : '#00E5FF') : '#FFB020'} />
-                <circle cx="50" cy="67" r="4.5" fill={tile.isOn ? (isWinningPath ? '#39FF88' : '#00E5FF') : '#FFB020'} />
+                <circle cx="50" cy="33" r="4.5" fill={tile.isOn ? (isGreen ? '#39FF88' : '#00E5FF') : '#FFB020'} />
+                <circle cx="50" cy="67" r="4.5" fill={tile.isOn ? (isGreen ? '#39FF88' : '#00E5FF') : '#FFB020'} />
                 {tile.isOn ? (
                   <>
-                    <line x1="50" y1="0" x2="50" y2="100" stroke={isWinningPath ? '#39FF88' : '#00E5FF'} strokeWidth="6" />
+                    <line x1="50" y1="0" x2="50" y2="100" stroke={isGreen ? '#39FF88' : '#00E5FF'} strokeWidth="6" />
                     {energized && (
                       <line
                         x1="50"
@@ -418,7 +469,7 @@ export const Tile: React.FC<TileProps> = React.memo(
                         style={{ animationDelay: pulseDelay }}
                       />
                     )}
-                    <circle cx="50" cy="50" r="8" fill={isWinningPath ? '#39FF88' : '#00E5FF'} />
+                    <circle cx="50" cy="50" r="8" fill={isGreen ? '#39FF88' : '#00E5FF'} />
                   </>
                 ) : (
                   <>
@@ -472,8 +523,8 @@ export const Tile: React.FC<TileProps> = React.memo(
             {/* 2. DIODE: Strict one-way conductor S -> N */}
             {tile.type === 'diode' && (
               <g style={{ filter: glowFilter }}>
-                <line x1="50" y1="62" x2="50" y2="100" stroke={signalColor(in0Signal, isWinningPath)} strokeWidth="10" />
-                <line x1="50" y1="0" x2="50" y2="34" stroke={signalColor(out0Signal, isWinningPath)} strokeWidth="10" />
+                <line x1="50" y1="62" x2="50" y2="100" stroke={signalColor(in0Signal, isGreen)} strokeWidth="10" />
+                <line x1="50" y1="0" x2="50" y2="34" stroke={signalColor(out0Signal, isGreen)} strokeWidth="10" />
                 {energized && (
                   <line x1="50" y1="100" x2="50" y2="0" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" className="wire-flow" style={{ animationDelay: pulseDelay }} />
                 )}
@@ -502,14 +553,14 @@ export const Tile: React.FC<TileProps> = React.memo(
             {tile.type === 'inverter' && (
               <g style={{ filter: glowFilter }}>
                 <line x1="50" y1="66" x2="50" y2="100" stroke={signalColor(in0Signal, false)} strokeWidth="10" />
-                <line x1="50" y1="0" x2="50" y2="23" stroke={signalColor(out0Signal, isWinningPath)} strokeWidth="10" />
+                <line x1="50" y1="0" x2="50" y2="23" stroke={signalColor(out0Signal, isGreen)} strokeWidth="10" />
                 {out0Signal === 'high' && (
                   <line x1="50" y1="23" x2="50" y2="0" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" className="wire-flow" style={{ animationDelay: pulseDelay }} />
                 )}
                 <polygon
                   points="50,36 32,68 68,68"
                   fill="#121431"
-                  stroke={out0Signal === 'high' ? (isWinningPath ? '#39FF88' : '#00E5FF') : '#B967FF'}
+                  stroke={out0Signal === 'high' ? (isGreen ? '#39FF88' : '#00E5FF') : '#B967FF'}
                   strokeWidth="3"
                   strokeLinejoin="round"
                 />
@@ -519,7 +570,7 @@ export const Tile: React.FC<TileProps> = React.memo(
                   cy="28"
                   r="6.5"
                   fill="#091224"
-                  stroke={out0Signal === 'high' ? (isWinningPath ? '#39FF88' : '#00E5FF') : '#B967FF'}
+                  stroke={out0Signal === 'high' ? (isGreen ? '#39FF88' : '#00E5FF') : '#B967FF'}
                   strokeWidth="3"
                 />
                 <circle cx="50" cy="56" r="3.5" fill={signalColor(in0Signal, false)} />
@@ -531,7 +582,7 @@ export const Tile: React.FC<TileProps> = React.memo(
               <g style={{ filter: glowFilter }}>
                 <path d="M 0 50 H 24 V 60 H 34" stroke={signalColor(in0Signal, false)} strokeWidth="8" fill="none" strokeLinejoin="round" />
                 <path d="M 100 50 H 76 V 60 H 66" stroke={signalColor(in1Signal, false)} strokeWidth="8" fill="none" strokeLinejoin="round" />
-                <line x1="50" y1="0" x2="50" y2="26" stroke={signalColor(out0Signal, isWinningPath)} strokeWidth="10" />
+                <line x1="50" y1="0" x2="50" y2="26" stroke={signalColor(out0Signal, isGreen)} strokeWidth="10" />
                 {out0Signal === 'high' && (
                   <line x1="50" y1="26" x2="50" y2="0" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" className="wire-flow" style={{ animationDelay: pulseDelay }} />
                 )}
@@ -545,7 +596,7 @@ export const Tile: React.FC<TileProps> = React.memo(
                 {/* Independent live input status LEDs */}
                 <circle cx="38" cy="60" r="4.5" fill={signalColor(in0Signal, false)} />
                 <circle cx="62" cy="60" r="4.5" fill={signalColor(in1Signal, false)} />
-                <circle cx="50" cy="40" r="4" fill={out0Signal === 'high' ? (isWinningPath ? '#39FF88' : '#00E5FF') : '#293B5A'} />
+                <circle cx="50" cy="40" r="4" fill={out0Signal === 'high' ? (isGreen ? '#39FF88' : '#00E5FF') : '#293B5A'} />
               </g>
             )}
 
@@ -554,7 +605,7 @@ export const Tile: React.FC<TileProps> = React.memo(
               <g style={{ filter: glowFilter }}>
                 <path d="M 0 50 H 24 V 62 H 34" stroke={signalColor(in0Signal, false)} strokeWidth="8" fill="none" strokeLinejoin="round" />
                 <path d="M 100 50 H 76 V 62 H 66" stroke={signalColor(in1Signal, false)} strokeWidth="8" fill="none" strokeLinejoin="round" />
-                <line x1="50" y1="0" x2="50" y2="24" stroke={signalColor(out0Signal, isWinningPath)} strokeWidth="10" />
+                <line x1="50" y1="0" x2="50" y2="24" stroke={signalColor(out0Signal, isGreen)} strokeWidth="10" />
                 {out0Signal === 'high' && (
                   <line x1="50" y1="24" x2="50" y2="0" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" className="wire-flow" style={{ animationDelay: pulseDelay }} />
                 )}
@@ -570,7 +621,7 @@ export const Tile: React.FC<TileProps> = React.memo(
                 {/* Dual live input LEDs */}
                 <circle cx="40" cy="55" r="4" fill={signalColor(in0Signal, false)} />
                 <circle cx="60" cy="55" r="4" fill={signalColor(in1Signal, false)} />
-                <circle cx="50" cy="38" r="3.5" fill={isXorConflict ? '#FFB020' : out0Signal === 'high' ? (isWinningPath ? '#39FF88' : '#00E5FF') : '#293B5A'} />
+                <circle cx="50" cy="38" r="3.5" fill={isXorConflict ? '#FFB020' : out0Signal === 'high' ? (isGreen ? '#39FF88' : '#00E5FF') : '#293B5A'} />
               </g>
             )}
 
@@ -629,7 +680,7 @@ export const Tile: React.FC<TileProps> = React.memo(
             {tile.type === 'capacitor' && (
               <g style={{ filter: capDischarged ? glowFilter : 'none' }}>
                 <line x1="50" y1="70" x2="50" y2="100" stroke={signalColor(in0Signal, false)} strokeWidth="10" />
-                <line x1="50" y1="0" x2="50" y2="30" stroke={signalColor(out0Signal, isWinningPath)} strokeWidth="10" />
+                <line x1="50" y1="0" x2="50" y2="30" stroke={signalColor(out0Signal, isGreen)} strokeWidth="10" />
                 {capDischarged && (
                   <line x1="50" y1="30" x2="50" y2="0" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" className="wire-flow" style={{ animationDelay: pulseDelay }} />
                 )}
@@ -641,7 +692,7 @@ export const Tile: React.FC<TileProps> = React.memo(
                   height="44"
                   rx="7"
                   fill="#0A1629"
-                  stroke={capDischarged ? (isWinningPath ? '#39FF88' : '#00E5FF') : capCharge > 0 ? '#FFB020' : '#435C82'}
+                  stroke={capDischarged ? (isGreen ? '#39FF88' : '#00E5FF') : capCharge > 0 ? '#FFB020' : '#435C82'}
                   strokeWidth="2.8"
                 />
                 {/* Parallel capacitor plates */}
@@ -664,7 +715,7 @@ export const Tile: React.FC<TileProps> = React.memo(
                       fill={
                         filled
                           ? capDischarged
-                            ? isWinningPath
+                            ? isGreen
                               ? '#39FF88'
                               : '#00E5FF'
                             : '#FFB020'
@@ -724,7 +775,8 @@ export const Tile: React.FC<TileProps> = React.memo(
         )}
       </button>
     );
-  }
+  },
+  tilePropsEqual
 );
 
 Tile.displayName = 'Tile';
